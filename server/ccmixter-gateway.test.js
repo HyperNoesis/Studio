@@ -34,6 +34,9 @@ const nonCommercial = {
 
 global.fetch = async (input, options = {}) => {
   const url = new URL(String(input));
+  if (url.hostname === '127.0.0.1' || url.hostname === 'localhost') {
+    return originalFetch(input, options);
+  }
   if (url.hostname === 'ccmixter.org' && url.pathname === '/api/query') {
     const view = url.searchParams.get('dataview');
     if (view === 'links_by_dl') {
