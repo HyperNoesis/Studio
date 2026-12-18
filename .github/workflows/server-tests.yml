@@ -31,7 +31,7 @@ jobs:
         run: |
           node --check signaling-server.js
           node --check ccmixter-gateway.js
-          node --check ccMixter-gateway.test.js
+          node --check ccmixter-gateway.test.js
           node --check signaling-server.test.js
       - name: Test music gateway and WebSocket signaling
         run: npm test
