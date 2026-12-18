@@ -203,6 +203,23 @@ function normaliseRow(browse, info, base) {
 
 async function searchTracks(url, req) {
   const params = url.searchParams;
+  const requestedIds = (params.get('ids') || '').split(',').map(value => value.trim())
+    .filter(value => /^\\d+$/.test(value)).slice(0, PAGE_MAX);
+  if (requestedIds.length) {
+    const found = await infoForIds(requestedIds);
+    const foundMap = new Map(found.map(row => [trackId(row), row]));
+    for (const id of requestedIds) {
+      if (!foundMap.has(id)) {
+        const fallback = await infoForId(id);
+        if (fallback) foundMap.set(id, fallback);
+      }
+    }
+    const base = requestBase(req);
+    return requestedIds.map(id => {
+      const row = foundMap.get(id);
+      return row ? normaliseRow(row, row, base) : null;
+    }).filter(Boolean);
+  }
   const limit = Math.max(1, Math.min(PAGE_MAX, Number(params.get('limit')) || 20));
   const offset = Math.max(0, Math.min(100000, Number(params.get('offset')) || 0));
   const query = clean(params.get('search'), 100);
@@ -223,6 +240,12 @@ async function searchTracks(url, req) {
   const ids = browseRows.map(trackId).filter(id => /^\d+$/.test(id)).slice(0, PAGE_MAX);
   const infoRows = await infoForIds(ids);
   const infoMap = new Map(infoRows.map(row => [trackId(row), row]));
+  for (const id of ids) {
+    if (!infoMap.has(id)) {
+      const fallback = await infoForId(id);
+      if (fallback) infoMap.set(id, fallback);
+    }
+  }
   const base = requestBase(req);
   const output = browseRows.map(row => normaliseRow(row, infoMap.get(trackId(row)), base)).filter(Boolean);
   browseCache.set(cacheKey, { at: Date.now(), rows: output });
