@@ -386,7 +386,10 @@ async function streamAudio(req, res, id) {
 }
 
 async function handle(req, res) {
-  if (!setCors(req, res)) return sendJson(res, 403, { error: 'Origin is not allowed.' });
+  if (!setCors(req, res)) {
+    sendJson(res, 403, { error: 'Origin is not allowed.' });
+    return true;
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     res.end();
