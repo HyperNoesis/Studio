@@ -1,31 +1,15 @@
-// Genesis signaling server — real, minimal, and honest about what it does.
-//
-// What this IS: a WebSocket relay for the three messages a WebRTC mesh call
-// needs to set itself up — "someone joined", "here's my offer/answer", "here's
-// an ICE candidate". That's it. Once two browsers have exchanged those, video
-// and audio flow directly between them (peer-to-peer) — this server never
-// sees a single video frame, and stops being involved at all once the call
-// is connected.
-//
-// What this is NOT: a media server (SFU/MCU). Because it's a pure mesh, every
-// participant sends their upload N-1 times (once per other participant). That
-// is a real, honest limit — fine up to ~6 people on decent connections, not
-// fine for 20. Scaling past that needs a real SFU (e.g. mediasoup, LiveKit),
-// which is a different, bigger project, not a tweak to this file.
-//
-// Deploy: `npm install && npm start` on any Node 18+ host. Free options:
-// Render.com free web service, Fly.io free tier, or your own machine/VM
-// (same "you host it, zero dollars if you already have somewhere to run it"
-// model as the existing docs/LIVE_RELAY_SETUP.md).
+// Genesis signaling server — WebRTC signaling plus the restricted ccMixter music gateway.
+// WebRTC media remains peer-to-peer. The music HTTP routes only discover licensed tracks
+// and stream selected CC BY files; they never touch WebRTC media.
+'use strict';
 
+const http = require('node:http');
 const { WebSocketServer } = require('ws');
+const musicGateway = require('./ccmixter-gateway');
 
-const PORT = process.env.PORT || 8787;
-const MAX_PEERS_PER_ROOM = 6; // mesh cost grows O(n^2); this is the honest ceiling
+const PORT = Number(process.env.PORT || 8787);
+const MAX_PEERS_PER_ROOM = 6;
 
-const wss = new WebSocketServer({ port: PORT });
-
-// rooms: Map<roomCode, Map<peerId, ws>>
 const rooms = new Map();
 
 function roomOf(code) {
@@ -45,6 +29,37 @@ function broadcast(room, fromId, msg) {
 
 let nextPeerId = 1;
 
+// One HTTP listener serves health/catalogue/audio endpoints and upgrades WebSocket
+// requests on the same port. The existing websocket message protocol is unchanged.
+const server = http.createServer(async (req, res) => {
+  let handled = false;
+  try { handled = await musicGateway.handle(req, res); }
+  catch (error) {
+    if (!res.headersSent) {
+      const body = Buffer.from(JSON.stringify({ error: 'Gateway request failed.' }));
+      res.writeHead(502, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': body.length,
+        'Cache-Control': 'no-store'
+      });
+      res.end(body);
+    } else res.destroy(error);
+    return;
+  }
+  if (handled) return;
+  res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ error: 'Not found.' }));
+});
+
+const wss = new WebSocketServer({ noServer: true });
+server.on('upgrade', (request, socket, head) => {
+  // Preserve the existing signaling URL (wss://host/) and accept its normal
+  // WebSocket upgrade without introducing a new path requirement.
+  wss.handleUpgrade(request, socket, head, (ws) => {
+    wss.emit('connection', ws, request);
+  });
+});
+
 wss.on('connection', (ws) => {
   let joinedRoom = null;
   let peerId = null;
@@ -62,7 +77,7 @@ wss.on('connection', (ws) => {
       peerId = 'p' + (nextPeerId++);
       joinedRoom = msg.room;
 
-      const existingPeers = [...room.entries()].map(([id, p]) => ({ id, name: p.name }));
+      const existingPeers = [...room.entries()].map(([id, peer]) => ({ id, name: peer.name }));
       send(ws, { type: 'joined', peerId, existingPeers });
 
       broadcast(room, peerId, { type: 'peer-joined', peerId, name: msg.name });
@@ -88,5 +103,7 @@ wss.on('connection', (ws) => {
   });
 });
 
-console.log(`Genesis signaling server listening on ws://localhost:${PORT}`);
-console.log(`Rooms cap at ${MAX_PEERS_PER_ROOM} peers each (pure mesh — see file header for why).`);
+server.listen(PORT, '0.0.0.0', () => {
+  process.stdout.write('Genesis signaling and ccMixter gateway listening on port ' + PORT + '\n');
+  process.stdout.write('WebRTC signaling rooms cap at ' + MAX_PEERS_PER_ROOM + ' peers.\n');
+});
