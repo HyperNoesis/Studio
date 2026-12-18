@@ -66,6 +66,14 @@ function licenceFor(row) {
   return { version, url: LICENSES.get(version), name: 'Attribution' };
 }
 
+function isSuitableForLibrary(row) {
+  const extra = row && row.upload_extra || {};
+  const flag = extra.nsfw;
+  if (flag === true || String(flag).toLowerCase() === 'true' || flag === 1 || flag === '1') return false;
+  const tags = clean(row && (row.upload_tags || extra.usertags || ''), 800).toLowerCase();
+  return !/(^|[,;\\s])(nsfw|explicit|adult)([,;\\s]|$)/.test(tags);
+}
+
 function fileMime(file) {
   const format = file && file.file_format_info || {};
   const mime = String(format.mime_type || '').toLowerCase();
@@ -171,7 +179,7 @@ function requestBase(req) {
 
 function normaliseRow(browse, info, base) {
   const id = trackId(browse);
-  if (!id || !info || trackId(info) !== id) return null;
+  if (!id || !info || trackId(info) !== id || !isSuitableForLibrary(info)) return null;
   const licence = licenceFor(info);
   if (!licence) return null;
   const files = Array.isArray(info.files) && info.files.length ? info.files : (browse.files || []);
@@ -257,6 +265,7 @@ async function resolveAudio(id) {
   if (!/^\d+$/.test(String(id))) throw new Error('Invalid ccMixter track ID.');
   const info = await infoForId(id);
   if (!info || trackId(info) !== String(id)) throw new Error('ccMixter could not verify this track.');
+  if (!isSuitableForLibrary(info)) throw new Error('This upload is marked as explicit or not suitable for this library.');
   const licence = licenceFor(info);
   if (!licence) throw new Error('This upload is not verified as a CC BY 2.5, 3.0 or 4.0 track.');
   let file = selectFile(info);
@@ -412,4 +421,4 @@ async function handle(req, res) {
   return false;
 }
 
-module.exports = { handle, safeCcUrl, licenceFor, fileMime, selectFile, getRows };
+module.exports = { handle, safeCcUrl, licenceFor, isSuitableForLibrary, fileMime, selectFile, getRows };
