@@ -82,6 +82,8 @@ async function run() {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
+  const oldPublicBase = process.env.CCMIXTER_PUBLIC_BASE_URL;
+  process.env.CCMIXTER_PUBLIC_BASE_URL = base;
   try {
     let response = await fetch(base + '/healthz');
     assert.equal(response.status, 200);
@@ -127,6 +129,8 @@ async function run() {
   } finally {
     await new Promise(resolve => server.close(resolve));
     global.fetch = originalFetch;
+    if (oldPublicBase == null) delete process.env.CCMIXTER_PUBLIC_BASE_URL;
+    else process.env.CCMIXTER_PUBLIC_BASE_URL = oldPublicBase;
   }
 }
 
