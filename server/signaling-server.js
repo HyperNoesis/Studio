@@ -6,6 +6,8 @@
 const http = require('node:http');
 const { WebSocketServer } = require('ws');
 const musicGateway = require('./ccmixter-gateway');
+const { createImageHandler } = require('./ai-image');
+const imageGateway = createImageHandler();
 
 const PORT = Number(process.env.PORT || 8787);
 const MAX_PEERS_PER_ROOM = 6;
@@ -32,6 +34,7 @@ let nextPeerId = 1;
 // One HTTP listener serves health/catalogue/audio endpoints and upgrades WebSocket
 // requests on the same port. The existing websocket message protocol is unchanged.
 const server = http.createServer(async (req, res) => {
+  if (imageGateway(req, res)) return;
   let handled = false;
   try { handled = await musicGateway.handle(req, res); }
   catch (error) {

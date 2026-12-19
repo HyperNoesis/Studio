@@ -5,7 +5,7 @@
   "main": "signaling-server.js",
   "scripts": {
     "start": "node signaling-server.js",
-    "test": "node ccmixter-gateway.test.js && node signaling-server.test.js"
+    "test": "node ccmixter-gateway.test.js && node signaling-server.test.js && node ai-image.test.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
