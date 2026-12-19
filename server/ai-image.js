@@ -156,7 +156,8 @@ function createImageHandler(cfg) {
   }
 
   async function generate(req, res) {
-    if (!account() || !token()) return fail(req, res, 503, 'AI pictures are not switched on for this app yet.', { code: 'not_ready' });
+    if (!account()) return fail(req, res, 503, 'The Genesis image service needs its Cloudflare account ID. Set CF_ACCOUNT_ID in the server environment.', { code: 'missing_account_id' });
+    if (!token()) return fail(req, res, 503, 'The Genesis image service needs its Cloudflare API token. Set CF_API_TOKEN in the server environment.', { code: 'missing_api_token' });
     let uid;
     try { uid = await who(req); } catch (e) { return fail(req, res, e.notConfigured ? 503 : 502, e.notConfigured ? 'AI sign-in check is not set up.' : 'Could not check your sign-in. Try again.', { code: 'auth_unavailable' }); }
     if (!uid) return fail(req, res, 401, 'Sign in to make AI pictures.', { code: 'sign_in' });
@@ -190,8 +191,11 @@ function createImageHandler(cfg) {
     if (req.method === 'OPTIONS') { cors(req, res); res.writeHead(204); res.end(); return true; }
     if (req.headers.origin && !origins.has(req.headers.origin)) { fail(req, res, 403, 'Origin not allowed.'); return true; }
     if (path === '/api/ai/image/health' && req.method === 'GET') {
-      const ready = !!(account() && token());
-      send(req, res, 200, { ok: true, ready, model, neuronsLeft: ready ? left() : 0, budgetLeft: ready && left() >= neuronsFor(512, 512, 0), limits: { maxRefs: MAX_REFS, refSide: REF_SIDE, minSide: MIN_SIDE, maxSide: MAX_SIDE, perUser } });
+      const accountReady = !!account();
+      const tokenReady = !!token();
+      const ready = accountReady && tokenReady;
+      const reason = !accountReady ? 'missing_account_id' : !tokenReady ? 'missing_api_token' : ready ? 'ready' : 'off';
+      send(req, res, 200, { ok: true, ready, reason, model, configured: { accountId: accountReady, apiToken: tokenReady }, neuronsLeft: ready ? left() : 0, budgetLeft: ready && left() >= neuronsFor(512, 512, 0), limits: { maxRefs: MAX_REFS, refSide: REF_SIDE, minSide: MIN_SIDE, maxSide: MAX_SIDE, perUser } });
       return true;
     }
     if (path === '/api/ai/image' && req.method === 'POST') { generate(req, res).catch((e) => { console.error('ai-image:', e && e.message); if (!res.headersSent) fail(req, res, 500, 'Something went wrong.'); }); return true; }
